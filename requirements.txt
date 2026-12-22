@@ -1,0 +1,15 @@
+# Free Python packages the project needs (about 100 MB download in total).
+# Exact versions, so that every run gives the same result.
+
+# number crunching
+numpy==2.5.5
+# reads RAW files (NEF, ORF, DNG) with LibRaw
+rawpy==0.28.0
+# finds straight lines in photos. Version 4 on purpose: version 5 is brand new.
+opencv-python-headless==4.14.0.94
+# lens distortion data
+lensfunpy==1.18.0
+# reads and writes small JPEG files
+pillow==13.0.0
+# the learning part
+lightgbm==4.7.0

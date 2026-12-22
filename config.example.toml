@@ -1,0 +1,40 @@
+# Copy this file to config.toml and put your own folders in it.
+# config.toml stays on this PC.
+#
+# Keep the single quotes around each path, so that the \ signs work.
+
+[paths]
+# Your real Lightroom catalogue. The tool only ever makes a copy of it,
+# and only while Lightroom is closed.
+catalogue = 'C:\Lightroom\My Catalog.lrcat'
+
+# Where the collected data goes: measurements, small images and what is learned. Choose a
+# fast drive with plenty of free space (about 3 MB per photo, and never less than 20 GB),
+# outside Dropbox and OneDrive. The folder is made for you.
+archive = 'D:\LightroomStyleArchive'
+
+[learning]
+# Cameras to learn from, named as Lightroom shows them, for example
+# cameras = ['NIKON Z 6', 'E-M1MarkII']
+# Leave the list empty to use all cameras.
+cameras = []
+
+[denoise]
+# Lightroom's AI Denoise for new noisy photos. 0 means never; 35 is a careful amount.
+amount = 0
+# This colour label marks those photos. Empty: none.
+label = ""
+
+[denoise.from_iso]
+# The lowest ISO that gets Denoise, per camera. A camera that is not listed never does.
+# "NIKON Z 6" = 3200
+
+[masking]
+# Sharpening Masking for noisy photos, so that noise is not sharpened: any camera, from
+# this ISO up. 0 means that Lightroom's own value stays.
+amount = 0
+from_iso = 0
+
+[adjust]
+# A wish on top of the Vibrance that the tool learned. Minus is calmer colours.
+vibrance = 0

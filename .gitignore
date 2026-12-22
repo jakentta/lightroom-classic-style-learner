@@ -1,0 +1,32 @@
+# SAFETY LIST
+# Nothing goes to GitHub unless it is named below. Photos, previews, XMP files,
+# catalogue copies, databases and reports are therefore kept out automatically,
+# including any new kind of file nobody has thought of yet.
+
+# 1. Block everything.
+*
+
+# 2. Look inside folders.
+!*/
+
+# 3. Allow only program code and written documents.
+!.gitignore
+!.gitattributes
+!README.md
+!LICENSE
+!requirements*.txt
+!config.example.toml
+!check-setup.cmd
+!/style_learner/**/*.py
+!/tests/**/*.py
+!/lightroom-plugin/**/*.lua
+!/lightroom-plugin/**/run.cmd
+!/lightroom-plugin/**/learn.cmd
+
+# 4. Block these again, even if a rule above would let them through.
+config.toml
+.venv/
+__pycache__/
+/archive/
+/work/
+/reports/
