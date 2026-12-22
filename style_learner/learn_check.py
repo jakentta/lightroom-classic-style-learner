@@ -238,14 +238,14 @@ def without_auto_table(c: Comparison) -> Table | None:
 
 def changes_table(c: Comparison) -> Table:
     known = c.with_auto & ~np.isnan(c.examples.wish)
+    habits = learn.newest(c.examples, np.ones(len(known), bool))
     rows = []
     for key in AUTO_KEYS:
         wish = c.examples.wish if key == "Vibrance" else 0  # added by the plugin, not by habit
         change = (c.real[key] - c.auto[key] - wish)[known]
         moved = np.abs(change) > 1e-6
         n = digits(key) if key == "Exposure2012" else 0
-        now = {camera: h.change[key] for camera, h in
-               learn.newest(c.examples, np.ones(len(known), bool)).items() if camera}
+        now = {camera: h.change[key] for camera, h in habits.items() if camera}
         values = ", ".join(f"{camera} {number(v, n, True)}" for camera, v in now.items()
                            if abs(v) > 1e-9)
         rows.append([SLIDER[key].name, number(100 * moved.mean(), 0),

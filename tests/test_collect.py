@@ -7,7 +7,9 @@ import tempfile
 import unittest
 from concurrent.futures import Future
 from concurrent.futures.process import BrokenProcessPool
+from functools import partial
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 from style_learner import archive as A
@@ -66,6 +68,19 @@ class Here:
         return False
 
 
+class Stays:
+    """The made-up catalogue, which is still needed after a run has closed it."""
+
+    def __init__(self, db):
+        self.db = db
+
+    def __getattr__(self, name):
+        return getattr(self.db, name)
+
+    def close(self):
+        pass
+
+
 class CollectTest(unittest.TestCase):
     def setUp(self):
         holder = tempfile.TemporaryDirectory()
@@ -116,6 +131,48 @@ class CollectTest(unittest.TestCase):
                     "listed": archive.problem_counts()}
         finally:
             archive.close()
+
+    def command(self, cameras=()):
+        """The whole command, as update.py runs it."""
+        config = SimpleNamespace(archive=self.place, catalogue=self.disk / "x.lrcat",
+                                 cameras=cameras)
+        with mock.patch.object(collect, "load_config", return_value=config), \
+                mock.patch.object(collect, "check_archive_place"), \
+                mock.patch.object(collect, "open_copy", return_value=Stays(self.catalogue.db)), \
+                mock.patch.object(collect, "preview_pass", return_value={}), \
+                mock.patch.object(collect, "file_pass",
+                                  partial(collect.file_pass, pool_maker=Here)):
+            self.assertEqual(collect.collect(False, self.said.append), 0)
+        archive = A.Archive(self.place)
+        try:
+            return {row["expected"].rpartition("/")[2]: (row["edited"], A.unpack(row["settings"]))
+                    for row in archive.db.execute("SELECT * FROM images")}
+        finally:
+            archive.close()
+
+    def test_a_photo_that_was_reset(self):
+        db = self.catalogue.db
+        for name in ("a.NEF", "b.NEF", "gone.NEF"):
+            self.file(name)
+            self.add(name)
+        self.assertEqual({name: edited for name, (edited, _) in self.command().items()},
+                         {"a.NEF": 1, "b.NEF": 1, "gone.NEF": 1})
+        db.execute("UPDATE Adobe_imageDevelopSettings SET text = 's = { }', "
+                   "hasDevelopAdjustmentsEx = 0 WHERE image = 1")
+        db.execute("DELETE FROM Adobe_images WHERE id_local = 3")
+        found = self.command()
+        self.assertEqual(found["a.NEF"], (0, "s = { }"))  # no longer learned from
+        self.assertEqual(found["b.NEF"][0], 1)
+        self.assertEqual(found["gone.NEF"][0], 1)  # no longer in Lightroom: keeps its edit
+        self.assertEqual(sum("were reset" in text for text in self.said), 1)
+        self.said.clear()
+        self.command()
+        self.assertFalse(any("were reset" in text for text in self.said))  # known by now
+        # A camera that is not chosen any more: its photos still have their edits.
+        db.execute("UPDATE Adobe_imageDevelopSettings SET text = 's = { Vibrance = 9 }' "
+                   "WHERE image = 2")
+        self.command(cameras=("Other camera",))
+        self.assertFalse(any("were reset" in text for text in self.said))
 
     # --- choosing
 

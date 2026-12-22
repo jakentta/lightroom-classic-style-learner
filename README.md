@@ -28,7 +28,7 @@ It needs:
   with one large collection, so it is not known how few are enough.
 - the habit of starting with the **Auto** button. The tool learns what you change after
   Auto, and stops if it finds fewer than 20 photos edited that way.
-- free disk space: about 3 MB for each photo in your catalogue, and at least 20 GB
+- free disk space: about 3 MB for each photo you have edited, and at least 20 GB
 
 It knows the exact colour numbers of the Nikon Z6, Z6 II and D7200, the Olympus E-M1 Mark II
 and E-P2, and the DJI Mini 4 Pro. Other cameras get less exact numbers, and that is not
@@ -138,6 +138,13 @@ tool's own straightening.
 If Denoise is switched on, Lightroom opens Develop and runs it photo by photo. Do not click
 anything until the final message.
 
+The final message says how many photos worked out. If something did not work for a photo, the
+message says so and those photos are selected, ready for another try.
+
+You can use the plugin on the same photo again. A photo that gets a turn loses the crop it had.
+Otherwise a crop or a turn that you made by hand stays; only the camera's level also undoes a
+turn made by hand.
+
 ## Keeping the style up to date
 
 The style does not change by itself. Now and then, choose Library > Plug-in Extras > **Learn
@@ -147,6 +154,12 @@ new, so this is much quicker than the first time.
 
 The slider changes come from your newest 16 shoots, so the style follows your taste of today.
 Photos that the plugin styled count too, with what you changed afterwards.
+
+## Getting a newer version
+
+Close Lightroom. Download the project again and copy its files over the old ones. Your
+`config.toml`, the Python folder and everything the tool learned stay. Then do step 6 of
+Installing again, in case a package has changed.
 
 ## Your own rules
 
@@ -184,6 +197,10 @@ The tests:
 ```powershell
 & ".\.venv\Scripts\python.exe" -m unittest discover -s . -t .
 ```
+
+The plugin is tested outside Lightroom, with stand-ins for Lightroom's functions
+(`tests/plugin_run.lua`). This needs a program with Lua 5.1, for example the one in DaVinci
+Resolve, and is skipped without it.
 
 `.gitignore` blocks everything except named kinds of files, so that private photo details
 cannot be uploaded by accident, and a test checks this. The code is in `style_learner`; each

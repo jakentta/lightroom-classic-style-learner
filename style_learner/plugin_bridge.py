@@ -4,7 +4,7 @@ The plugin writes the paths of the selected photos into a file and starts this. 
 reads the photos (only reads them), works out your style for each, and writes the
 answer for the plugin as JSON. The plugin then applies it inside Lightroom:
 
-1. the settings below (profile, lens corrections, masking, a turn, Denoise),
+1. the settings below (profile, lens corrections, masking, a turn),
 2. Lightroom's own Auto,
 3. Your usual changes on top of Auto, which an XMP file cannot do,
 4. Denoise and the purple label for noisy photos.
@@ -49,15 +49,11 @@ def changes(habit: learn.Habits, rules: Config | None) -> dict[str, float]:
     return found
 
 
-def filter_list(settings: dict) -> dict | None:
-    """Denoise in the form Lightroom keeps it in the catalogue: the settings table sits
-    inside the filter there, not beside it as in an XMP file."""
-    filters = settings.get("FilterList")
-    if not filters:
-        return None
-    tables = {k: v for k, v in settings.items() if k.startswith("Table_")}
-    return {"AllowFilters": 1,
-            "FilterList": {"Filters": [{**one, **tables} for one in filters]}}
+def straight(photo: apply.Photo) -> dict:
+    """The crop of a photo that is not turned, as Lightroom makes it at import."""
+    left, top, right, bottom = photo.frame
+    return {"CropLeft": left, "CropTop": top, "CropRight": right, "CropBottom": bottom,
+            "CropAngle": 0.0, "HasCrop": photo.frame != (0.0, 0.0, 1.0, 1.0)}
 
 
 def answer(photo: apply.Photo, usual: dict, rules: Config | None) -> dict:
@@ -79,12 +75,20 @@ def answer(photo: apply.Photo, usual: dict, rules: Config | None) -> dict:
         before=before,
         changes=added,
         turned_by=photo.turned_by,
-        denoise=filter_list(settings),
-        label=settings.get(xmp.LABEL, ""),
+        label="",
     )
-    if found["denoise"]:
-        digest, text = denoise.table(rules.denoise_amount)
-        found["amount"] = {"value": rules.denoise_amount, "digest": digest, "table": text}
+    if "CropAngle" not in before:
+        # An earlier run may have given the photo a turn, which must go now. The plugin can
+        # tell it from one made by hand if it knows what the other menu item does here.
+        found["straight"] = straight(photo)
+        levelled = apply.by_level(photo.numbers)
+        if levelled:
+            found["level_turn"] = xmp.crop(levelled, *photo.size, photo.frame)
+    # Lightroom runs Denoise itself, so this works too if the tool could not read the picture.
+    amount = rules.denoise(photo.camera, photo.iso) if rules else 0
+    if amount:
+        found["label"] = rules.denoise_label
+        found["amount"] = {"value": amount, "digest": denoise.table(amount)[0]}
     return found
 
 

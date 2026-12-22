@@ -254,6 +254,7 @@ class Shot(unittest.TestCase):
         self.assertAlmostEqual(self.lean(flip=6, Nikon_RollAngle=-89), -1)
         self.assertAlmostEqual(self.lean(flip=3, Nikon_RollAngle=-179), -1)
         self.assertIsNone(self.lean(Nikon_RollAngle=80))
+        self.assertIsNone(self.lean(Nikon_RollAngle="n/a"))  # a camera without a level
         self.assertAlmostEqual(self.lean(Olympus_RollAngle=1.5), 1.5)
         self.assertIsNone(self.lean())
 

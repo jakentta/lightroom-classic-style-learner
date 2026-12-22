@@ -15,6 +15,9 @@ local TITLE = "Learn from my newest edits"
 
 local function ask(inManager)
   LrTasks.startAsyncTask(function()
+    if Project.mustWait(TITLE) then
+      return
+    end
     local text = "Lightroom will close, as when you click its X. A black window then does "
         .. "the work, mostly in a few minutes. It tells you when you can open Lightroom again, "
         .. "which is much sooner.\n\nLet exports and other work in Lightroom finish first."

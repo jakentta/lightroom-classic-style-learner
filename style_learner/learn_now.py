@@ -13,6 +13,7 @@ import ctypes
 import csv
 import sys
 import time
+import traceback
 from pathlib import Path
 
 from . import update
@@ -141,6 +142,10 @@ def main() -> int:
         sys.stdout = Both(screen, file)
         try:
             return update.main([])
+        except Exception:  # a fault in the tool itself: the window may be closed unread
+            print(f"\n{traceback.format_exc()}\nStopped by a fault in the tool. "
+                  f"The details are in {LOG}")
+            return 1
         finally:
             sys.stdout = screen
 

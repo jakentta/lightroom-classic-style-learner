@@ -19,6 +19,7 @@
 !check-setup.cmd
 !/style_learner/**/*.py
 !/tests/**/*.py
+!/tests/plugin_run.lua
 !/lightroom-plugin/**/*.lua
 !/lightroom-plugin/**/run.cmd
 !/lightroom-plugin/**/learn.cmd

@@ -73,7 +73,7 @@ class Waiting(unittest.TestCase):
 
 
 class Command(unittest.TestCase):
-    def run_main(self, closed):
+    def run_main(self, closed, fault=None):
         config = SimpleNamespace(catalogue=Path("C:/x/y.lrcat"))
         with tempfile.TemporaryDirectory() as folder:
             log = Path(folder) / "reports" / "log.txt"
@@ -81,6 +81,8 @@ class Command(unittest.TestCase):
             def learned(_):
                 sys.stdout.reconfigure(errors="replace")  # as every command does
                 print("learned a lot")
+                if fault:
+                    raise fault
                 return 0
 
             window = io.TextIOWrapper(io.BytesIO(), encoding="utf-8")
@@ -100,6 +102,13 @@ class Command(unittest.TestCase):
         self.assertEqual((code, count), (0, 1))
         self.assertIn("learned a lot", shown)
         self.assertIn("learned a lot", kept)
+
+    def test_a_fault_is_kept_in_the_file(self):
+        code, _, shown, kept = self.run_main(True, ValueError("bad value"))
+        self.assertEqual(code, 1)
+        for text in (shown, kept):  # the window may be closed before it is read
+            self.assertIn("ValueError: bad value", text)
+            self.assertIn("Stopped by a fault in the tool", text)
 
     def test_nothing_when_it_stays_open(self):
         code, count, _, kept = self.run_main(False)

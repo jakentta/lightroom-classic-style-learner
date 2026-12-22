@@ -68,6 +68,8 @@ class Photo:
     summary: str = ""
     angle: float = 0.0  # the tool's own straightening, also when Lightroom's Level is used
     turned_by: str = ""  # when asked to straighten by the camera's level: "level" or "no level"
+    # The crop Lightroom makes at import (left, top, right, bottom): not all for a 3:2 Olympus.
+    frame: tuple[float, float, float, float] = (0.0, 0.0, 1.0, 1.0)
 
 
 # ------------------------------------------------------------- finding
@@ -123,7 +125,10 @@ def look(path: str) -> dict:
     from . import decode, lens
     from .measures.photo import Photo as Measured
 
-    data = Path(path).read_bytes()
+    try:
+        data = Path(path).read_bytes()
+    except OSError as error:  # only this photo is left alone, not all of them
+        return {"sha256": "", "problem": f"reading the file: {short(error)}"}
     found = {"sha256": hashlib.sha256(data).hexdigest()}
     try:
         dump = exif_tool().everything(path)
@@ -247,6 +252,8 @@ def decide(photo: Photo, usual: dict[str, learn.Habits], about: dict, level: boo
                             photo.key, photo.iso)
     crop = {k: found.pop(k) for k in ("CropTop", "CropLeft", "CropBottom", "CropRight")
             if k in found}
+    photo.frame = tuple(float(crop.get(k, d)) for k, d in (
+        ("CropLeft", 0), ("CropTop", 0), ("CropRight", 1), ("CropBottom", 1)))
     settings = {**about["versions"], "WhiteBalance": balance, "AutoTone": True}
     words = []
     guessed = photo.numbers.get("guess")
@@ -291,9 +298,7 @@ def decide(photo: Photo, usual: dict[str, learn.Habits], about: dict, level: boo
         settings["PerspectiveUpright"] = 3
         words.append("Lightroom's Level")
     elif photo.angle:
-        frame = tuple(float(crop.get(k, d)) for k, d in (
-            ("CropLeft", 0), ("CropTop", 0), ("CropRight", 1), ("CropBottom", 1)))
-        settings.update(xmp.crop(photo.angle, *photo.size, frame))
+        settings.update(xmp.crop(photo.angle, *photo.size, photo.frame))
         words.append(f"turned {photo.angle:+.1f} degrees{how}")
     if balance != learn.AS_SHOT:
         words.append(f"white balance {balance}")

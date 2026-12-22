@@ -9,7 +9,7 @@
 catalogue = 'C:\Lightroom\My Catalog.lrcat'
 
 # Where the collected data goes: measurements, small images and what is learned. Choose a
-# fast drive with plenty of free space (about 3 MB per photo, and never less than 20 GB),
+# fast drive with plenty of free space (about 3 MB per edited photo, never less than 20 GB),
 # outside Dropbox and OneDrive. The folder is made for you.
 archive = 'D:\LightroomStyleArchive'
 

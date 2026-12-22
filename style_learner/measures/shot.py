@@ -51,6 +51,8 @@ def lean(photo: Photo) -> float | None:
     dump = photo.dump
     if "Nikon:RollAngle" in dump:
         roll = plain_number(dump, "RollAngle")
+        if roll is None:
+            return None
         # Nikon counts from the camera's normal position, also for an upright photo.
         home = {0: 0.0, 1: 90.0, 3: -90.0, 2: 180.0}[photo.quarters]
         turned = (roll - home + 180) % 360 - 180

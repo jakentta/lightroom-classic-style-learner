@@ -32,6 +32,7 @@ PRIVATE = [
     "file-without-ending",
     "lightroom-plugin/StyleLearner.lrplugin/notes.txt",
     "lightroom-plugin/other.cmd",
+    "tests/other.lua",
 ]
 
 PUBLIC = [
@@ -43,6 +44,7 @@ PUBLIC = [
     "style_learner/check_setup.py",
     "style_learner/deeper/module.py",
     "tests/test_check_setup.py",
+    "tests/plugin_run.lua",
     "lightroom-plugin/StyleLearner.lrplugin/Info.lua",
     "lightroom-plugin/StyleLearner.lrplugin/run.cmd",
     "lightroom-plugin/StyleLearner.lrplugin/learn.cmd",

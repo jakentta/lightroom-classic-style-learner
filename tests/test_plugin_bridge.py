@@ -10,10 +10,11 @@ from unittest import mock
 
 import numpy as np
 
-from style_learner import apply, denoise, learn, plugin_bridge, update
+from style_learner import apply, denoise, learn, plugin_bridge, update, xmp
 from style_learner.config import Config
 from style_learner.examples import PLUGIN_STEPS
 from tests.test_apply import Applying
+from tests.test_plugin_lua import NEEDS, engine, run_lua
 
 
 class Changes(unittest.TestCase):
@@ -31,19 +32,20 @@ class Changes(unittest.TestCase):
         self.assertEqual(plugin_bridge.changes(self.habit(), rules), {"Vibrance": -5})
         self.assertEqual(plugin_bridge.changes(self.habit(), None), {})
 
-    def test_denoise_as_in_the_catalogue(self):
-        settings = {"Vibrance": 5, **denoise.settings(35, 6064, 4040)}
-        found = plugin_bridge.filter_list(settings)
-        digest, text = denoise.table(35)
-        self.assertEqual(found["AllowFilters"], 1)
-        one = found["FilterList"]["Filters"][0]
-        self.assertEqual(one[f"Table_{digest}"], text)  # inside the filter, as Lightroom keeps it
-        self.assertEqual(one["CompressedSettings"], digest)
-        self.assertIsNone(plugin_bridge.filter_list({"Vibrance": 5}))
-
 
 class Bridge(Applying):
     """The whole answer, with the photos of the command's tests."""
+
+    def rules(self):
+        return Config(self.root, self.archive, denoise_amount=35,
+                      denoise_from=(("NIKON Z 6", 3200.0),), masking_amount=20,
+                      masking_from=3200.0, denoise_label="Purple", vibrance_change=-5)
+
+    def names(self):
+        """A photo that needs no turn, and one that does."""
+        lines = np.abs(self.e.get("lines.both"))
+        lines = np.where(self.e.camera == "NIKON Z 6", lines, np.nan)
+        return f"DSC_{np.nanargmin(lines)}.NEF", f"DSC_{np.nanargmax(lines)}.NEF"
 
     def bridge(self, names, rules, camera_level=False, look=None):
         for name in names:
@@ -75,11 +77,8 @@ class Bridge(Applying):
         self.assertNotIn("camera's level", usual["summary"])
 
     def test_answer(self):
-        rules = Config(self.root, self.archive, denoise_amount=35,
-                       denoise_from=(("NIKON Z 6", 3200.0),), masking_amount=20,
-                       masking_from=3200.0, denoise_label="Purple", vibrance_change=-5)
         found = self.bridge(["DSC_3.NEF", "HIGH.NEF", "IN_LR.NEF", "x-HDR.dng", "NEWCAM.NEF",
-                             "BROKEN.NEF", "gone.txt"], rules)
+                             "BROKEN.NEF", "gone.txt"], self.rules())
         self.assertEqual(len(found), 7)  # in the same order as asked
         low, high, known, hdr, new, broken, text = found
         # Photos already in Lightroom are just what the plugin is for.
@@ -92,17 +91,97 @@ class Bridge(Applying):
         self.assertNotIn("SharpenEdgeMasking", low["before"])  # the import's value stays
         self.assertNotIn("Sharpness", low["before"])
         self.assertEqual(low["before"]["CameraProfile"], "Camera Standard v2")
-        self.assertIsNone(low["denoise"])
+        self.assertNotIn("amount", low)
         self.assertEqual(low["label"], "")
         self.assertTrue(low["summary"].startswith("Auto, then Highlights +10, Vibrance -15"))
         self.assertNotIn("Vibrance +", low["summary"])
         self.assertEqual(high["before"]["SharpenEdgeMasking"], 20)
         self.assertEqual(high["label"], "Purple")
-        self.assertEqual(high["amount"]["value"], 35)
-        self.assertEqual(high["amount"]["digest"], denoise.table(35)[0])
-        self.assertIn("FilterList", high["denoise"])
+        self.assertEqual(high["amount"], {"value": 35, "digest": denoise.table(35)[0]})
         self.assertIn("Denoise 35", high["summary"])
         json.dumps(found)  # the plugin reads it as JSON
+
+    def test_one_photo_that_cannot_be_read(self):
+        real = apply.look
+
+        def look(path):
+            if Path(path).stem != "LOCKED":
+                return self.fake_look(path)
+            problem = PermissionError(13, "Permission denied", path)
+            with mock.patch.object(Path, "read_bytes", side_effect=problem):
+                return real(path)
+
+        good, bad = self.bridge(["DSC_3.NEF", "LOCKED.NEF"], None, look=look)
+        self.assertEqual(good["skip"], "")  # the others go on
+        self.assertEqual(bad["skip"], "reading the file: PermissionError: Permission denied")
+
+    def test_noisy_photo_that_cannot_be_measured(self):
+        def look(path):
+            return {"sha256": "x", "camera": "NIKON Z 6", "model": "NIKON Z 6", "iso": 6400.0,
+                    "key": ["Standard"], "problem": "measuring: LibRawDataError: Data error"}
+
+        found = self.bridge(["DAMAGED.NEF"], self.rules(), look=look)[0]
+        self.assertEqual((found["skip"], found["label"]), ("", "Purple"))
+        self.assertIn("Data error", found["note"])
+        self.assertEqual(found["amount"]["value"], 35)  # Lightroom may still manage
+        self.assertNotIn("CropAngle", found["before"])
+
+    def test_a_turn_of_an_earlier_run(self):
+        straight, crooked = self.names()
+
+        def look(path):
+            found = self.fake_look(path)
+            found["numbers"].update({"shot.lean": 1.0, "lines.both_by_camera": 2.0})
+            return found
+
+        plain, turned = self.bridge([straight, crooked], None, look=look)
+        whole = {"CropLeft": 0, "CropTop": 0, "CropRight": 1, "CropBottom": 1,
+                 "CropAngle": 0, "HasCrop": False}
+        self.assertEqual(plain["straight"], whole)
+        self.assertEqual(plain["level_turn"], xmp.crop(1.5, 6000, 4000))
+        # What the other menu item gives is exactly that.
+        levelled = self.bridge([straight], None, camera_level=True, look=look)[0]
+        self.assertEqual({k: levelled["before"][k] for k in plain["level_turn"]},
+                         plain["level_turn"])
+        for one in (turned, levelled):  # these get a turn, so nothing has to go
+            self.assertNotIn("straight", one)
+            self.assertNotIn("level_turn", one)
+        # Level already, by the camera: then any turn goes, so none is named.
+        with mock.patch.object(apply, "by_level", return_value=0.0):
+            level = self.bridge([crooked], None, camera_level=True)[0]
+        self.assertEqual((level["turned_by"], level["straight"]), ("level", whole))
+        self.assertNotIn("level_turn", level)
+
+    def test_straight_olympus_photo_keeps_the_frame_of_the_camera(self):
+        with mock.patch.object(apply, "by_level", return_value=0.0):
+            found = self.bridge(["OLY.ORF"], None, camera_level=True)[0]
+        self.assertEqual(found["straight"], {
+            "CropLeft": 0, "CropTop": 1 / 18, "CropRight": 1, "CropBottom": 17 / 18,
+            "CropAngle": 0, "HasCrop": True})
+
+    @unittest.skipUnless(engine(), NEEDS)
+    def test_the_plugin_understands_the_answer(self):
+        straight, crooked = self.names()
+        found = self.bridge([straight, crooked, "HIGH.NEF", "x-HDR.dng"], self.rules())
+        file = self.root / "answer.json"
+        file.write_text(json.dumps({"photos": found, "problem": ""}), encoding="utf-8")
+        lines = run_lua(file)
+        self.assertIn("ok the tool's real answer", lines)
+        photos = [line for line in lines if line.startswith("photo ")]
+        steps = " > ".join(PLUGIN_STEPS)
+        self.assertEqual(len(photos), 4)
+        for line in photos[:3]:
+            self.assertIn(steps, line)
+            # The stand-in for Auto gives -40 and 18; the habit is +10 and -10, the wish -5.
+            for value in ("Highlights2012=-30", "Vibrance=3", "CameraProfile=Camera Standard v2"):
+                self.assertIn(value, line)
+        self.assertNotIn("CropAngle", photos[0])
+        self.assertIn(f"CropAngle={found[1]['before']['CropAngle']:g} ", photos[1])
+        self.assertTrue(photos[2].startswith(f"photo 3 [Purple] {steps} > Denoise |"), photos[2])
+        self.assertIn("SharpenEdgeMasking=20", photos[2])
+        self.assertTrue(photos[3].startswith("photo 4 []  |"), photos[3])  # left alone
+        self.assertIn("said 3 photos have your style. Denoise is done for 1 of 1 noisy photos. "
+                      "1 left alone: made by Lightroom from other photos", lines)
 
     def test_command(self):
         (self.new / "DSC_3.NEF").write_bytes(b"raw")
@@ -178,7 +257,7 @@ class PluginFiles(unittest.TestCase):
         runner = (self.folder / "run.cmd").read_text(encoding="utf-8")
         self.assertIn("-m style_learner.plugin_bridge %1 %2 %3", runner)
         # With nothing selected Lightroom gives the whole filmstrip: the plugin must stop.
-        self.assertIn("catalog:getTargetPhoto() == nil", script)
+        self.assertIn("active == nil", script)
         # Learning knows the plugin's work by the names of its history steps.
         for name in PLUGIN_STEPS:
             self.assertIn(f'"{name}"', script)
@@ -187,7 +266,7 @@ class PluginFiles(unittest.TestCase):
                       (self.folder / "Json.lua").read_text(encoding="utf-8"))
 
     def test_blocks_are_closed(self):
-        """Lightroom is the only Lua there is here, so at least the blocks are counted."""
+        """For a PC without Lua, where test_plugin_lua.py is skipped."""
         import re
 
         for path in self.folder.glob("*.lua"):

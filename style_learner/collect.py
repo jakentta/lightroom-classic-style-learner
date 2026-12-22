@@ -76,6 +76,15 @@ def choose(photos: list[Photo], cameras: tuple[str, ...]) -> list[Photo]:
     return sorted(chosen.values(), key=lambda p: p.id)
 
 
+def no_longer_edited(photos: list[Photo], wanted: list[Photo], archive: Archive) -> list[Photo]:
+    """Photos in the archive that were reset in Lightroom since. They must be brought up to
+    date as well, or the old edit would be learned from for ever. A photo that is no longer in
+    the catalogue keeps its edit."""
+    chosen, stored = {p.uuid for p in wanted}, archive.image_fingerprints()
+    return [p for p in photos if p.uuid in stored and p.uuid not in chosen
+            and not (p.edited or p.marked_edited)]
+
+
 def test_set(photos: list[Photo], amount: int = 50, seed: int = 50) -> list[Photo]:
     """A few of every camera and kind, and the rest at random. Always the same ones."""
     rng = random.Random(seed)
@@ -186,7 +195,8 @@ def right_photo(dump: dict, camera: str, times: frozenset[str]) -> bool:
 
 
 def short(error: Exception) -> str:
-    text = error.args[0] if error.args else ""
+    # The first part of an error of Windows is only a number.
+    text = getattr(error, "strerror", None) or (error.args[0] if error.args else "")
     if isinstance(text, bytes):
         text = text.decode("utf-8", "replace")
     return f"{type(error).__name__}: {text}"[:200]
@@ -578,6 +588,9 @@ def collect(test: bool, say=print) -> int:
         say("Saving settings, history and details...")
         changed = catalogue_pass(db, archive, wanted, say)
         say(f"  {changed:,} new or changed")
+        reset = catalogue_pass(db, archive, no_longer_edited(photos, wanted, archive), say)
+        if reset:
+            say(f"  {reset:,} were reset in Lightroom, and are no longer learned from")
 
         say("Saving Lightroom's previews...")
         counts = preview_pass(archive, wanted, P.previews_folder(config.catalogue))
