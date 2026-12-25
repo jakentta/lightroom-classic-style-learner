@@ -1,4 +1,6 @@
 import os
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -159,14 +161,29 @@ class ConfigFile(TempFolder):
 
 
 class LightroomState(unittest.TestCase):
-    def state(self, listing):
-        with mock.patch.object(cs, "run", return_value=listing):
+    def state(self, found):
+        with mock.patch.object(cs, "processes", return_value=found):
             return cs.check_lightroom().status
 
     def test_open_closed_and_unknown(self):
-        self.assertEqual(self.state('"Lightroom.exe","1","Console","1","9 K"'), cs.NOTE)
-        self.assertEqual(self.state("INFO: No tasks are running"), cs.OK)
+        self.assertEqual(self.state({1: 90}), cs.NOTE)
+        self.assertEqual(self.state({}), cs.OK)
         self.assertEqual(self.state(None), cs.NOTE)
+
+    def test_what_windows_left_behind_after_a_hang(self):
+        self.assertEqual(self.state({1: 0}), cs.OK)
+        self.assertEqual(self.state({1: 0, 2: 90}), cs.NOTE)  # Lightroom itself is still there
+
+    def test_the_list_of_processes(self):
+        me = Path(sys.executable).name
+        started = subprocess.Popen([sys.executable, "-c", "input()"], stdin=subprocess.PIPE)
+        try:
+            found = {**cs.processes("python.exe"), **cs.processes(me.upper())}
+            self.assertGreater(found[os.getpid()], 0)
+            self.assertGreater(found[started.pid], 0)
+        finally:
+            started.communicate(b"\n")
+        self.assertEqual(cs.processes("no such program.exe"), {})
 
 
 class Report(unittest.TestCase):

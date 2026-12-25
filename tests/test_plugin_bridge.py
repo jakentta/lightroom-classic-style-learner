@@ -64,8 +64,9 @@ class Bridge(Applying):
                 found["numbers"].update({"shot.lean": 1.0, "lines.both_by_camera": 2.0})
             return found
 
-        plain, none, turned = self.bridge(["DSC_3.NEF", "DSC_4.NEF", "DSC_5.NEF"], None,
-                                          camera_level=True, look=look)
+        with mock.patch.object(apply, "OWN_SHARE", 0):
+            plain, none, turned = self.bridge(["DSC_3.NEF", "DSC_4.NEF", "DSC_5.NEF"], None,
+                                              camera_level=True, look=look)
         self.assertEqual(none["turned_by"], "no level")
         self.assertIn("no usable level from the camera", none["summary"])
         self.assertEqual(turned["turned_by"], "level")
@@ -138,7 +139,8 @@ class Bridge(Applying):
         whole = {"CropLeft": 0, "CropTop": 0, "CropRight": 1, "CropBottom": 1,
                  "CropAngle": 0, "HasCrop": False}
         self.assertEqual(plain["straight"], whole)
-        self.assertEqual(plain["level_turn"], xmp.crop(1.5, 6000, 4000))
+        # Three quarters of 1.5: the tool's own guess is no turn, and it counts for a quarter.
+        self.assertEqual(plain["level_turn"], xmp.crop(1.12, 6000, 4000))
         # What the other menu item gives is exactly that.
         levelled = self.bridge([straight], None, camera_level=True, look=look)[0]
         self.assertEqual({k: levelled["before"][k] for k in plain["level_turn"]},

@@ -153,7 +153,9 @@ black window does the work and says when you can open Lightroom again. It only d
 new, so this is much quicker than the first time.
 
 The slider changes come from your newest 16 shoots, so the style follows your taste of today.
-Photos that the plugin styled count too, with what you changed afterwards.
+Once the plugin has styled a few shoots, only those count, with what you changed afterwards. If
+you raise a slider more often than you lower it, the plugin starts a bit higher the next time. It
+goes in small steps, so it can take a few rounds of learning to get all the way.
 
 ## Getting a newer version
 

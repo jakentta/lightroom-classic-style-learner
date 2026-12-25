@@ -238,7 +238,41 @@ class HabitsTest(unittest.TestCase):
         self.assertEqual(found[0], -10)
         self.assertEqual(found[-1], -4)
         self.assertEqual(sorted(found), found)  # it goes there and never past it or back
-        self.assertEqual(found.index(-4) + 20, 34)  # when half of the 16 shoots say so
+        self.assertEqual(found.index(-4) + 20, 33)  # when most of the plugin's shoots say so
+        self.assertGreater(found[10], -10)  # but it moves before that
+
+    def corrected(self, up, down, by=20.0, key="Highlights2012"):
+        """The habit after ten shoots by hand (+10) and ten that the plugin did with +10, when
+        this share of the plugin's photos is corrected."""
+        e = made(20, 20)
+        e.plugin, e.wished = [None] * len(e), np.zeros(len(e))
+        for i in np.flatnonzero(e.shoot >= 10):
+            e.auto[i] = e.auto[i] or dict(e.auto[i - 1])
+            e.plugin[i] = {**e.settings[i], **{k: e.auto[i][k] for k in AUTO_KEYS},
+                           "Highlights2012": e.auto[i]["Highlights2012"] + 10}
+            share = (i % 20) / 20
+            move = by if share < up else -by if share >= 1 - down else 0
+            e.settings[i] = {**e.plugin[i], key: e.plugin[i][key] + move}
+        return learn.habits(e, np.ones(len(e), bool), "NIKON Z 6").change
+
+    def test_corrections_on_less_than_half_of_the_photos_count(self):
+        self.assertEqual(self.corrected(0, 0)["Highlights2012"], 10)
+        self.assertEqual(self.corrected(.3, .3)["Highlights2012"], 10)  # both ways: it stays
+        some, many = (self.corrected(up, 0)["Highlights2012"] for up in (.2, .45))
+        self.assertTrue(10 < some < many < 15, (some, many))
+        self.assertEqual(self.corrected(0, .45)["Highlights2012"], 20 - many)
+        self.assertEqual(self.corrected(.7, 0)["Highlights2012"], 30)  # most of them: all the way
+
+    def test_a_very_small_change_is_left_out(self):
+        self.assertEqual(self.corrected(.2, 0, key="Shadows2012")["Shadows2012"], 0)
+        self.assertGreater(self.corrected(.45, 0, key="Shadows2012")["Shadows2012"], 2)
+        self.assertEqual(self.corrected(.1, 0, .5, "Exposure2012")["Exposure2012"], 0)
+        exposure = self.corrected(.45, 0, .5, "Exposure2012")["Exposure2012"]
+        self.assertTrue(.05 <= exposure <= .1, exposure)
+
+    def test_older_photos_do_not_count_twice(self):
+        # By hand Vibrance was 10 less than Auto; the plugin gave no change and nobody minded.
+        self.assertEqual(self.corrected(0, 0)["Vibrance"], 0)
 
     def test_another_wish_does_not_change_the_habit(self):
         self.assertEqual(set(self.rounds(lambda s, left: 0, lambda s: -5 if s < 40 else 8)), {-10})
@@ -275,7 +309,7 @@ class HabitsTest(unittest.TestCase):
         said = "\n".join(learn.after_plugin(e))
         self.assertIn("400 photos were styled by the plugin", said)
         self.assertIn("the turn on 1", said)
-        self.assertIn("Exposure on 1, mostly by +0.50", said)
+        self.assertIn("Exposure on 1 (1 up, 0 down), mostly by +0.50", said)
         self.assertNotIn("Vibrance", said)
         e.plugin = None
         self.assertEqual(learn.after_plugin(e), [])

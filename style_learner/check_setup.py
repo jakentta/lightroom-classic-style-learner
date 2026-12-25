@@ -14,6 +14,7 @@ import platform
 import shutil
 import subprocess
 import sys
+from ctypes import wintypes
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -228,12 +229,57 @@ def check_exiftool() -> Check:
     return Check("ExifTool", OK, f"version {version}")
 
 
-def lightroom_is_running() -> bool | None:
-    """None means Windows did not answer, so treat it as 'not sure'."""
-    listing = run("tasklist", "/FI", "IMAGENAME eq Lightroom.exe", "/FO", "CSV", "/NH")
-    if listing is None:
+class _Process(ctypes.Structure):
+    """One line of Windows' list of processes (PROCESSENTRY32W)."""
+
+    _fields_ = [
+        ("size", wintypes.DWORD),
+        ("usage", wintypes.DWORD),
+        ("number", wintypes.DWORD),
+        ("heap", ctypes.c_size_t),
+        ("module", wintypes.DWORD),
+        ("threads", wintypes.DWORD),
+        ("parent", wintypes.DWORD),
+        ("priority", wintypes.LONG),
+        ("flags", wintypes.DWORD),
+        ("name", wintypes.WCHAR * 260),
+    ]
+
+
+def processes(name: str) -> dict[int, int] | None:
+    """The processes of a program: number and how many threads each has. None: not known."""
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.CreateToolhelp32Snapshot.restype = wintypes.HANDLE
+    kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+    for step in (kernel32.Process32FirstW, kernel32.Process32NextW):
+        step.argtypes = [wintypes.HANDLE, ctypes.POINTER(_Process)]
+    listing = kernel32.CreateToolhelp32Snapshot(2, 0)  # 2: all processes
+    if listing in (None, wintypes.HANDLE(-1).value):
         return None
-    return "lightroom.exe" in listing.lower()
+    try:
+        entry = _Process(size=ctypes.sizeof(_Process))
+        more = kernel32.Process32FirstW(listing, ctypes.byref(entry))
+        if not more:
+            return None
+        found = {}
+        while more:
+            if entry.name.lower() == name.lower():
+                found[entry.number] = entry.threads
+            more = kernel32.Process32NextW(listing, ctypes.byref(entry))
+        return found
+    finally:
+        kernel32.CloseHandle(listing)
+
+
+def lightroom_is_running() -> bool | None:
+    """None means Windows did not answer, so treat it as 'not sure'.
+
+    When Lightroom stops answering, Windows makes a snapshot of it for its error report. That
+    can stay in the list under Lightroom's name for hours after Lightroom has closed. It has no
+    threads, so nothing in it can run, and it does not count.
+    """
+    found = processes("Lightroom.exe")
+    return None if found is None else any(threads > 0 for threads in found.values())
 
 
 def check_lightroom() -> Check:

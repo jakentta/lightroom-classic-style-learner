@@ -220,12 +220,15 @@ def habit_for(usual: dict[str, learn.Habits], camera: str) -> learn.Habits:
 # You choose per shoot whether to straighten by the camera's own level; the tool cannot tell
 # which shoots. Where the author followed the level, the middle between the level and the
 # lines found near it came closer to the chosen angles than either alone.
+# With a quarter of the tool's own guess it came closer still, in nearly all such shoots.
+OWN_SHARE = 0.25
 LEVEL_SMALL = 0.1  # degrees; a smaller turn is left out
 
 
 def by_level(numbers: dict) -> float | None:
-    """The turn that makes the photo level by the camera's own level and the lines near it.
-    None: the camera has no level, or was tilted on purpose."""
+    """The turn that makes the photo level by the camera's own level and the lines near it,
+    with a little of the tool's own guess. None: the camera has no level, or was tilted on
+    purpose."""
 
     def known(name: str) -> float | None:
         found = numbers.get(name)
@@ -236,6 +239,10 @@ def by_level(numbers: dict) -> float | None:
         return None
     lines = known("lines.both_by_camera")
     angle = (lean + (lean if lines is None else lines)) / 2
+    own = numbers.get("guess", {}).get(learn.ANGLE)
+    if own is not None:
+        own = float(learn.tidy_angle(np.array([own]))[0])
+        angle += OWN_SHARE * (own - angle)
     return 0.0 if abs(angle) < LEVEL_SMALL else round(angle, 2)
 
 

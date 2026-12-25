@@ -51,6 +51,10 @@ OWN_STYLE = ("FC8482",)
 BOLD = 1.25
 SMALL = 0.25  # degrees; a smaller turn is left out
 STEEP = 8.0  # degrees; more than this is not straightening
+# A photo that you left as the plugin made it was close enough, not exactly right: smaller
+# corrections than these are hardly ever made.
+CLOSE = {"Exposure2012": 0.1}
+CLOSE_ELSE = 5.0  # all other sliders
 PROFILE = "profile"  # Auto depends on the camera profile, so it is an input too
 AS_SHOT = "As Shot"
 
@@ -122,8 +126,10 @@ def after_plugin(examples: Examples) -> list[str]:
                  - S.slider_value(examples.plugin[i], SLIDER[key]) for i in ours]
         moved = [m for m in moved if abs(m) > 1e-6]
         if moved:
-            lines.append(f"  {SLIDER[key].name} on {len(moved):,}, "
-                         f"mostly by {np.median(moved):+.{2 if key == 'Exposure2012' else 0}f}")
+            up = sum(m > 0 for m in moved)
+            lines.append(f"  {SLIDER[key].name} on {len(moved):,} ({up:,} up, "
+                         f"{len(moved) - up:,} down), mostly by "
+                         f"{np.median(moved):+.{2 if key == 'Exposure2012' else 0}f}")
     return lines
 
 
@@ -224,17 +230,48 @@ def same_style(examples: Examples, camera: str) -> np.ndarray:
     return ~np.isin(examples.camera, OWN_STYLE)
 
 
+def change_after_auto(examples: Examples, i: int, key: str) -> float:
+    """Without the wish from config.toml, since the plugin adds that again."""
+    return (S.slider_value(examples.settings[i], SLIDER[key]) - examples.auto[i][key]
+            - (examples.wish[i] if key == "Vibrance" else 0))
+
+
+def after_corrections(examples: Examples, places, key: str) -> float:
+    """The usual change that the corrections of the plugin's photos ask for.
+
+    The plain middle would stay where it is until more than half of the photos were corrected,
+    also if all corrections go the same way. So the photos left alone are spread evenly over
+    what is close enough: then the change moves by how many more went up than down. With no
+    corrections, or as many up as down, it stays. A very small change is left out.
+    """
+    known = [i for i in places if key in (examples.auto[i] or {})]
+    if not known:
+        return 0.0
+    values = np.array([change_after_auto(examples, i, key) for i in known], float)
+    alone = np.array([abs(S.slider_value(examples.settings[i], SLIDER[key])
+                          - S.slider_value(examples.plugin[i], SLIDER[key])) < 1e-6
+                      for i in known], bool)
+    close = CLOSE.get(key, CLOSE_ELSE)
+    for given in np.unique(np.round(values[alone], 4)):
+        here = np.flatnonzero(alone & (np.abs(values - given) < 1e-3))
+        values[here] = given + close * np.linspace(-1, 1, 2 * len(here) + 1)[1::2]
+    middle = round(float(np.median(values)), 2 if key == "Exposure2012" else 0)
+    return middle if abs(middle) >= close / 2 else 0.0
+
+
 def usual_change(examples: Examples, places) -> dict[str, float]:
     """What was mostly changed after Auto.
 
-    A photo that the plugin styled counts too: the habit the plugin used, plus what you
-    changed after it. So a photo left as it was confirms the habit, and a correction moves
-    it. Only the wish from config.toml comes off, since the plugin adds it again.
+    Once there are enough photos that the plugin styled, only those count. What the plugin
+    gave them already came from the older ones, so these would count twice, and would pull
+    the change back although nobody corrected it that way.
     """
+    ours = [i for i in places if examples.plugin is not None and examples.plugin[i] is not None]
+    if len(ours) >= FEW_PHOTOS and len({int(examples.shoot[i]) for i in ours}) >= FEW_SHOOTS:
+        return {key: after_corrections(examples, ours, key) for key in AUTO_KEYS}
     result = {}
     for key in AUTO_KEYS:
-        values = [S.slider_value(examples.settings[i], SLIDER[key]) - examples.auto[i][key]
-                  - (examples.wish[i] if key == "Vibrance" else 0)
+        values = [change_after_auto(examples, i, key)
                   for i in places if key in (examples.auto[i] or {})]
         result[key] = float(np.median(values)) if values else 0.0
     return result

@@ -92,6 +92,11 @@ class Defaults(unittest.TestCase):
         self.assertIsNone(apply.by_level({"shot.lean": nan}))
         self.assertIsNone(apply.by_level({}))
         self.assertIsNone(apply.by_level({"shot.lean": 12.0}))  # tilted on purpose
+        # A quarter comes from the tool's own guess, made bolder as it is when used alone.
+        both = {"shot.lean": 1.0, "lines.both_by_camera": 2.0}
+        self.assertEqual(apply.by_level({**both, "guess": {learn.ANGLE: -0.4}}), 1.0)
+        self.assertEqual(apply.by_level({**both, "guess": {learn.ANGLE: 0.1}}), 1.12)  # none
+        self.assertIsNone(apply.by_level({"guess": {learn.ANGLE: 2.0}}))  # not without a level
 
     def test_picture_size(self):
         self.assertEqual(defaults.picture_size(dump(DefaultCropSize="8064 6048"), (1, 1)),

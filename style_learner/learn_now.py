@@ -10,14 +10,13 @@ example about a backup. It is never forced. If it stays open, nothing is learned
 from __future__ import annotations
 
 import ctypes
-import csv
 import sys
 import time
 import traceback
 from pathlib import Path
 
 from . import update
-from .check_setup import lightroom_is_running, run
+from .check_setup import lightroom_is_running, processes
 from .config import PROJECT_DIR, ConfigError, load_config
 
 LOG = PROJECT_DIR / "reports" / "update-run.txt"
@@ -27,15 +26,9 @@ STEP = 2
 WM_CLOSE, GW_OWNER, ALREADY_EXISTS = 0x0010, 4, 183
 
 
-def processes(name: str) -> set[int]:
-    listing = run("tasklist", "/FI", f"IMAGENAME eq {name}", "/FO", "CSV", "/NH") or ""
-    return {int(row[1]) for row in csv.reader(listing.splitlines())
-            if len(row) > 1 and row[0].lower() == name.lower() and row[1].isdigit()}
-
-
 def main_windows(name: str = "Lightroom.exe", title: str = "Lightroom") -> list[int]:
     """The windows of a program that have an X, not the small ones that belong to them."""
-    wanted, found = processes(name), []
+    wanted, found = processes(name) or {}, []
     if not wanted:
         return []
     user32 = ctypes.WinDLL("user32")
